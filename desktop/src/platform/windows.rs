@@ -168,7 +168,7 @@ pub fn harden_privileged(
     let scheduled = window.with_webview(move |webview| unsafe {
         use webview2_com::Microsoft::Web::WebView2::Win32::{
             ICoreWebView2Environment10, ICoreWebView2Environment7, ICoreWebView2Settings3,
-            ICoreWebView2Settings4, ICoreWebView2Settings5, ICoreWebView2_10, ICoreWebView2_13,
+            ICoreWebView2Settings4, ICoreWebView2_10, ICoreWebView2_13,
             ICoreWebView2_18,
             ICoreWebView2_25, ICoreWebView2_5, COREWEBVIEW2_PERMISSION_STATE_DENY,
         };
@@ -544,20 +544,6 @@ pub fn apply_material(window: &WebviewWindow, dark: bool) -> bool {
         let _ = window.eval(format!("window.dispatchEvent(new CustomEvent('zephium:ui-command',{{detail:'material.'+{value}}}))"));
     }
     result.is_ok()
-}
-
-pub fn material(label: &str) -> crate::material::Material {
-    MATERIALS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(label)
-        .copied()
-        .unwrap_or_default()
-}
-
-// Full-window chrome: client coords already are window coords.
-pub fn to_window(x: f64, y: f64) -> (f64, f64) {
-    (x, y)
 }
 
 /// Hides or shows the chrome WebView while its window stays on screen, so the

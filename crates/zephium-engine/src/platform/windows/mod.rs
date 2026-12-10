@@ -963,25 +963,7 @@ pub(crate) fn browser_process_reuse_is_safe(
         && exact_handle_running
 }
 
-pub(crate) fn wait_for_browser_process_exit(
-    process: &BrowserProcess,
-    proof: &BrowserProcessExitProof,
-    deadline: std::time::Instant,
-) -> bool {
-    if process.id() != proof.expected_process_id() {
-        return false;
-    }
-    wait_for_exact_exit_with_pump(
-        deadline,
-        || match proof.snapshot() {
-            BrowserProcessExitProofState::Invalid => Some(false),
-            BrowserProcessExitProofState::Exited if process.has_exited() => Some(true),
-            _ => None,
-        },
-        pump_browser_exit_callbacks,
-    )
-}
-
+#[cfg(test)]
 fn wait_for_exact_exit_with_pump(
     deadline: std::time::Instant,
     mut terminal: impl FnMut() -> Option<bool>,
@@ -998,43 +980,6 @@ fn wait_for_exact_exit_with_pump(
             return false;
         }
     }
-}
-
-pub(crate) fn pump_browser_exit_callbacks(deadline: std::time::Instant) -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        DispatchMessageW, MsgWaitForMultipleObjectsEx, PeekMessageW, PostQuitMessage,
-        TranslateMessage, MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, WM_QUIT,
-    };
-    let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-    if remaining.is_zero() {
-        return false;
-    }
-    // SAFETY: this bounded pump runs on the same apartment that owns the
-    // environment. Reentrant host commands remain deferred by its dispatcher.
-    unsafe {
-        let _ = MsgWaitForMultipleObjectsEx(
-            None,
-            remaining.as_millis().clamp(1, 25) as u32,
-            QS_ALLINPUT,
-            MWMO_INPUTAVAILABLE,
-        );
-        for _ in 0..256 {
-            if std::time::Instant::now() >= deadline {
-                return false;
-            }
-            let mut message = MSG::default();
-            if !PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
-                break;
-            }
-            if message.message == WM_QUIT {
-                PostQuitMessage(message.wParam.0 as i32);
-                return false;
-            }
-            let _ = TranslateMessage(&message);
-            DispatchMessageW(&message);
-        }
-    }
-    true
 }
 
 /// A browser-process exit reported by the environment. Unlike ProcessFailed,
@@ -2112,24 +2057,6 @@ pub(crate) fn permission_window_is_foreground(hwnd: isize) -> bool {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     hwnd != 0 && unsafe { GetForegroundWindow() == HWND(hwnd as *mut std::ffi::c_void) }
-}
-
-/// WebView2's native audio bit cannot be overridden by page JavaScript. API
-/// or COM failure is uncertainty and therefore a discard veto.
-pub fn query_document_activity(view: &wry::WebView, done: impl FnOnce(bool) + 'static) -> bool {
-    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_8;
-    use windows_core::Interface;
-
-    let core = view.webview();
-    let Ok(core8) = core.cast::<ICoreWebView2_8>() else {
-        return false;
-    };
-    let mut playing = windows_core::BOOL::default();
-    if unsafe { core8.IsDocumentPlayingAudio(&mut playing) }.is_err() {
-        return false;
-    }
-    done(!playing.as_bool());
-    true
 }
 
 mod replay;

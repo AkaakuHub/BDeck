@@ -133,13 +133,6 @@ unsafe extern "system" fn timer_proc(_: HWND, _: u32, timer: usize, _: u32) {
     }
 }
 
-pub(crate) fn schedule_policy_timeout(
-    duration: Duration,
-    callback: impl FnOnce() + 'static,
-) -> Option<ContentPolicyTimeout> {
-    schedule_timeout(duration, callback, 0..MAX_POLICY_UI_TIMERS)
-}
-
 pub(crate) fn schedule_browser_timeout(
     duration: Duration,
     callback: impl FnOnce() + 'static,

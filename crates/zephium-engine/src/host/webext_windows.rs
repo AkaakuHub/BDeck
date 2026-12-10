@@ -163,14 +163,6 @@ pub(super) struct WindowsExtensions {
 }
 
 impl WindowsExtensions {
-    pub(super) fn has_native_views_for_profile(&self, profile: ProfileId) -> bool {
-        self.installs.keys().any(|(owner, _)| *owner == profile)
-            || self
-                .popup
-                .as_ref()
-                .is_some_and(|popup| popup.runtime.profile() == profile)
-    }
-
     pub(super) fn navigation_grants(
         &mut self,
         profile: ProfileId,
@@ -325,18 +317,6 @@ impl super::EngineHost {
         }
     }
 
-    pub(super) fn windows_extension_profile_for_erasure(
-        &self,
-        profile: ProfileId,
-    ) -> Option<windows::core::Result<ICoreWebView2Profile2>> {
-        self.windows_extensions
-            .installs
-            .iter()
-            .find(|((owner, _), _)| *owner == profile)
-            .map(|(_, install)| {
-                native::profile(&install.bridge.view.webview()).and_then(|profile| profile.cast())
-            })
-    }
     pub(super) fn windows_extension_startup(
         &mut self,
         profile: ProfileId,
@@ -363,54 +343,6 @@ impl super::EngineHost {
             .startups
             .insert(profile, startup.clone());
         Ok(startup)
-    }
-
-    pub(super) fn forget_windows_extensions(&mut self, profile: ProfileId) {
-        if let Some(grants) = self.windows_extensions.navigation.remove(&profile) {
-            grants
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .clear();
-        }
-        if self
-            .windows_extensions
-            .popup
-            .as_ref()
-            .is_some_and(|popup| popup.runtime.profile() == profile)
-        {
-            self.close_windows_extension_popup();
-        }
-        let keys: Vec<_> = self
-            .windows_extensions
-            .installs
-            .keys()
-            .filter(|(owner, _)| *owner == profile)
-            .copied()
-            .collect();
-        for key in keys {
-            if let Some(install) = self.windows_extensions.installs.remove(&key) {
-                install.bridge.alive.set(false);
-                // Persisted enabled workers can keep WebView2's process group
-                // alive after its last content controller closes. The desktop
-                // registry restores the requested state on the next startup.
-                if let Err(error) = native::enable(&install.native, false) {
-                    eprintln!(
-                        "extensions: retirement could not disable its native worker: {error}"
-                    );
-                    self.unverifiable_browser_processes.insert(profile);
-                }
-                self.close_extension_view(profile, install.bridge);
-            }
-        }
-        self.windows_extensions.startups.remove(&profile);
-    }
-
-    pub(super) fn shutdown_windows_extensions(&mut self) {
-        let profiles: Vec<_> = self.windows_extensions.startups.keys().copied().collect();
-        for profile in profiles {
-            self.forget_windows_extensions(profile);
-        }
-        self.windows_extensions.startups.clear();
     }
 
     pub(crate) fn load_web_extension(&mut self, profile: ProfileId, load: WebExtensionLoad) {

@@ -12,6 +12,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+pub const BROWSER_ARGUMENTS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,AutofillAiWalletPrivatePasses,AutofillAmbientAutofill";
+
 use crate::runtime_security::{
     overdue_review_advisory, RuntimeSecurityAdvisories, RuntimeSecurityAdvisory,
     RuntimeSecurityUpdateTarget,

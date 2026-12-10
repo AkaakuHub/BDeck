@@ -122,7 +122,7 @@ fn sync_removed_root(root: &Path) -> io::Result<()> {
 /// cannot invoke the public completion a second time.
 pub(crate) struct Completion {
     done: Mutex<Option<ErasureDone>>,
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", test))]
     terminal: Mutex<(Option<ProfileDataErasureOutcome>, Vec<ErasureDone>)>,
     active: Arc<AtomicBool>,
     settled: Mutex<bool>,
@@ -143,7 +143,7 @@ impl Completion {
     ) -> Arc<Self> {
         let completion = Arc::new(Self {
             done: Mutex::new(Some(done)),
-            #[cfg(target_os = "windows")]
+            #[cfg(all(target_os = "windows", test))]
             terminal: Mutex::new((None, Vec::new())),
             active,
             settled: Mutex::new(false),
@@ -187,7 +187,7 @@ impl Completion {
     }
 
     /// Group real native terminals. Watchdog reports never release a sibling's physical debt.
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", test))]
     pub(crate) fn split(parent: Arc<Self>, count: usize) -> Vec<Arc<Self>> {
         let state = Arc::new(Mutex::new((count, true)));
         (0..count)
@@ -214,18 +214,18 @@ impl Completion {
             })
             .collect()
     }
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", test))]
     pub(crate) fn terminal_outcome(&self) -> Option<ProfileDataErasureOutcome> {
         self.terminal.lock().unwrap_or_else(|p| p.into_inner()).0
     }
 
     /// Join the real native terminal; a public watchdog report is never cleanup proof.
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", test))]
     pub(crate) fn forward_terminal(&self, target: Arc<Self>) {
         self.observe_terminal(Box::new(move |outcome| target.finish(outcome)));
     }
 
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", test))]
     fn observe_terminal(&self, observer: ErasureDone) {
         let mut terminal = self.terminal.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(outcome) = terminal.0 {
@@ -236,7 +236,7 @@ impl Completion {
         }
     }
 
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", test))]
     fn record_terminal(&self, outcome: ProfileDataErasureOutcome) {
         let observers = {
             let mut terminal = self.terminal.lock().unwrap_or_else(|p| p.into_inner());
@@ -280,7 +280,7 @@ impl Completion {
             *settled = true;
             self.settled_changed.notify_all();
         }
-        #[cfg(target_os = "windows")]
+        #[cfg(all(target_os = "windows", test))]
         self.record_terminal(outcome);
         if let Some(done) = done {
             done(outcome);
@@ -307,7 +307,7 @@ impl Completion {
             *settled = true;
             self.settled_changed.notify_all();
         }
-        #[cfg(target_os = "windows")]
+        #[cfg(all(target_os = "windows", test))]
         self.record_terminal(outcome);
         if let Some(done) = done {
             let _ = std::thread::Builder::new()

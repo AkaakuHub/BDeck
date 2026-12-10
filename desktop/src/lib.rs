@@ -67,7 +67,7 @@ const PRE_SHELL_CLEANUP_TIMEOUT: std::time::Duration = std::time::Duration::from
 const PRIVILEGED_PERMISSIONS_POLICY: &str = "accelerometer=(), attribution-reporting=(), autoplay=(), browsing-topics=(), camera=(), clipboard-read=(), clipboard-write=(self), compute-pressure=(), display-capture=(), document-domain=(), encrypted-media=(), fullscreen=(), gamepad=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), join-ad-interest-group=(), local-fonts=(), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(), private-state-token-issuance=(), private-state-token-redemption=(), publickey-credentials-get=(), run-ad-auction=(), screen-wake-lock=(), serial=(), speaker-selection=(), storage-access=(), sync-xhr=(), unload=(), usb=(), web-share=(), window-management=(), xr-spatial-tracking=()";
 const PRIVILEGED_BOOTSTRAP_URL: &str = "about:blank";
 #[cfg(target_os = "windows")]
-const PRIVILEGED_WEBVIEW2_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI";
+const PRIVILEGED_WEBVIEW2_BROWSER_ARGS: &str = zephium_core::webview2::BROWSER_ARGUMENTS;
 
 #[derive(Clone)]
 struct ShutdownCoordinator {
@@ -1511,20 +1511,13 @@ pub(crate) fn appearance_is_light(window: &WebviewWindow) -> bool {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn reinstall_native_materials(app: &tauri::AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        #[cfg(target_os = "macos")]
         if let Some(window) = handle.get_webview_window(MAIN_LABEL) {
             material::install(&window);
         }
-        #[cfg(target_os = "windows")]
-        apply_native_materials(
-            &handle,
-            &app_setting("appearance").unwrap_or_else(|| "system".into()),
-        );
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        let _ = handle;
     });
 }
 

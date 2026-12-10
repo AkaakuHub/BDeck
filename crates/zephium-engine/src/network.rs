@@ -25,7 +25,7 @@ pub(crate) fn current() -> Option<ProxyServer> {
 /// them for as long as its browser process runs.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn browser_arguments() -> String {
-    let mut arguments = String::from("--disable-features=msWebOOUI,msPdfOOUI");
+    let mut arguments = String::from(zephium_core::webview2::BROWSER_ARGUMENTS);
     if let Some(proxy) = current() {
         arguments.push(' ');
         arguments.push_str(&proxy.browser_argument());
@@ -47,12 +47,12 @@ mod tests {
         set(None);
         assert_eq!(
             browser_arguments(),
-            "--disable-features=msWebOOUI,msPdfOOUI"
+            zephium_core::webview2::BROWSER_ARGUMENTS
         );
         set(from_settings("socks5", "127.0.0.1:9050"));
         assert_eq!(
             browser_arguments(),
-            "--disable-features=msWebOOUI,msPdfOOUI --proxy-server=socks5://127.0.0.1:9050"
+            format!("{} --proxy-server=socks5://127.0.0.1:9050", zephium_core::webview2::BROWSER_ARGUMENTS)
         );
         set(None);
         assert_eq!(current(), None);
