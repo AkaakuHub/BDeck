@@ -201,7 +201,7 @@ pub(super) fn stage(root: &Path, source: Source, installed: &[Entry]) -> Result<
     let dir = staging.join(&review_id);
     let from_file = matches!(source, Source::File(_));
     let result = (|| {
-        let (id, original) = unpack(source, &dir)?;
+        let (id, original, local_identity_seed) = unpack(source, &dir)?;
         let existing = installed.iter().find(|entry| entry.id == id.as_str());
         // An unsigned package takes its identity from a manifest key anyone
         // can copy. It may update a file install, never a store extension,
@@ -255,6 +255,7 @@ pub(super) fn stage(root: &Path, source: Source, installed: &[Entry]) -> Result<
                 &prepared_digest,
             ),
             source,
+            local_identity_seed,
             prepared_digest,
             compat: revision,
             started: String::new(),
@@ -297,7 +298,7 @@ pub(super) fn stage(root: &Path, source: Source, installed: &[Entry]) -> Result<
 /// Unpacks `source` into `dir` and identifies it: store and `.crx` packages
 /// by their signature, others by their manifest's `key`, or else by where
 /// they came from, as Chrome identifies unpacked extensions.
-fn unpack(source: Source, dir: &Path) -> Result<(ExtensionId, Original), String> {
+fn unpack(source: Source, dir: &Path) -> Result<(ExtensionId, Original, Option<String>), String> {
     let limits = archive::Limits::default();
     let unsafe_package =
         |error: archive::ArchiveError| format!("The package can't be unpacked safely ({error}).");
@@ -306,8 +307,8 @@ fn unpack(source: Source, dir: &Path) -> Result<(ExtensionId, Original), String>
             let verified = crx::verify(&bytes, Some(&id))
                 .map_err(|_| "The package isn't correctly signed by its publisher.")?;
             archive::extract(verified.zip, dir, &limits).map_err(unsafe_package)?;
-            super::platform::record_signed_key(dir, verified.public_key)?;
-            Ok((id, Original::Crx(bytes)))
+            super::platform::write_manifest_key(dir, verified.public_key)?;
+            Ok((id, Original::Crx(bytes), None))
         }
         Source::File(path) => {
             let path = path
@@ -319,7 +320,8 @@ fn unpack(source: Source, dir: &Path) -> Result<(ExtensionId, Original), String>
                 // Confirmation must never reread a developer's changing folder.
                 let snapshot = dir.with_extension("src");
                 archive::copy_dir(dir, &snapshot, &limits).map_err(unsafe_package)?;
-                return Ok((unsigned_id(dir, &path)?, Original::Folder(snapshot)));
+                let (id, seed) = unsigned_id(dir, &path)?;
+                return Ok((id, Original::Folder(snapshot), seed));
             }
             let bytes = read_package(&path)?;
             if bytes.starts_with(b"Cr24") {
@@ -327,11 +329,12 @@ fn unpack(source: Source, dir: &Path) -> Result<(ExtensionId, Original), String>
                     crx::verify(&bytes, None).map_err(|_| "The package isn't correctly signed.")?;
                 let id = verified.id.clone();
                 archive::extract(verified.zip, dir, &limits).map_err(unsafe_package)?;
-                super::platform::record_signed_key(dir, verified.public_key)?;
-                Ok((id, Original::Crx(bytes)))
+                super::platform::write_manifest_key(dir, verified.public_key)?;
+                Ok((id, Original::Crx(bytes), None))
             } else {
                 archive::extract(&bytes, dir, &limits).map_err(unsafe_package)?;
-                Ok((unsigned_id(dir, &path)?, Original::Zip(bytes)))
+                let (id, seed) = unsigned_id(dir, &path)?;
+                Ok((id, Original::Zip(bytes), seed))
             }
         }
     }
@@ -347,24 +350,31 @@ fn read_package(path: &Path) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|_| "That file can't be read.".into())
 }
 
-fn unsigned_id(dir: &Path, source: &Path) -> Result<ExtensionId, String> {
+fn unsigned_id(dir: &Path, source: &Path) -> Result<(ExtensionId, Option<String>), String> {
     use base64::Engine as _;
     let manifest = Manifest::load(dir)
         .map_err(|error| format!("The extension's manifest is invalid ({error})."))?;
-    let key = manifest
-        .raw()
-        .get("key")
-        .and_then(|key| key.as_str())
-        .and_then(|key| {
-            base64::engine::general_purpose::STANDARD
-                .decode(key.trim())
-                .ok()
-        });
-    Ok(match key {
-        Some(key) => ExtensionId::from_public_key(&key),
-        None if cfg!(target_os = "windows") => return Err("On Windows, use a signed CRX or an unpacked extension with a manifest key. A stable native identity is required.".into()),
-        None => ExtensionId::from_source_path(&source.to_string_lossy()),
-    })
+    if let Some(key) = manifest.raw().get("key") {
+        let key = key
+            .as_str()
+            .and_then(|key| {
+                base64::engine::general_purpose::STANDARD
+                    .decode(key.trim())
+                    .ok()
+            })
+            .filter(|key| !key.is_empty())
+            .ok_or("The extension's manifest key is invalid.")?;
+        return Ok((ExtensionId::from_public_key(&key), None));
+    }
+    let path = source.to_string_lossy();
+    if cfg!(target_os = "windows") {
+        // Chromium derives unpacked IDs from the decoded key bytes. Hash the source
+        // path so managed manifests don't disclose it and can move between revisions.
+        let seed = zephium_webext::package::bytes_digest(path.as_bytes());
+        super::platform::write_manifest_key(dir, seed.as_bytes())?;
+        return Ok((ExtensionId::from_public_key(seed.as_bytes()), Some(seed)));
+    }
+    Ok((ExtensionId::from_source_path(&path), None))
 }
 
 pub(in crate::webext) fn confirm(
@@ -1003,6 +1013,83 @@ mod tests {
             std::fs::read_to_string(source.join("worker.js")).unwrap(),
             "original source"
         );
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn keyless_local_packages_keep_their_native_identity_after_rebuild_and_update() {
+        use std::io::Write as _;
+
+        let root = tempfile::tempdir().unwrap();
+        let extensions = WebExtensions {
+            root: root.path().join("managed"),
+            state: std::sync::Mutex::new(None),
+        };
+        let folder = root.path().join("developer");
+        let zip = root.path().join("developer.zip");
+        std::fs::create_dir(&folder).unwrap();
+        let write_sources = |version| {
+            let manifest = serde_json::json!({
+                "manifest_version": 3,
+                "name": "Local fixture",
+                "version": version,
+            })
+            .to_string();
+            std::fs::write(folder.join("manifest.json"), &manifest).unwrap();
+            let mut archive = zip::ZipWriter::new(std::fs::File::create(&zip).unwrap());
+            archive
+                .start_file("manifest.json", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            archive.write_all(manifest.as_bytes()).unwrap();
+            archive.finish().unwrap();
+        };
+        write_sources("1.0");
+
+        let mut installed = Vec::new();
+        for source in [&folder, &zip] {
+            let staged = stage(&extensions.root, Source::File(source.clone()), &[]).unwrap();
+            let mut entry = staged.pending.entry.clone();
+            let packages = extensions.packages(&entry.id);
+            assert!(!entry.publisher_verified);
+            publish(&packages, &staged.pending).unwrap();
+            extensions.rebuild(&mut entry, "fixture-rebuild").unwrap();
+            let (native_id, _) = unsigned_id(&packages.join(&entry.package), source).unwrap();
+            assert_eq!(native_id.as_str(), entry.id);
+            installed.push(entry);
+        }
+        assert_ne!(installed[0].id, installed[1].id);
+        assert!(Manifest::load(&folder).unwrap().raw().get("key").is_none());
+
+        write_sources("2.0");
+        for (source, entry) in [&folder, &zip].into_iter().zip(&installed) {
+            let update = stage(&extensions.root, Source::File(source.clone()), &installed).unwrap();
+            assert!(update.review.update);
+            assert_eq!(update.pending.entry.id, entry.id);
+            assert_eq!(update.pending.entry.install, entry.install);
+        }
+    }
+
+    #[test]
+    fn signed_local_and_store_packages_keep_the_publisher_identity() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("extension.crx");
+        let bytes = include_bytes!("../../../tests/fixtures/webext-native.crx");
+        std::fs::write(&path, bytes).unwrap();
+        let publisher = crx::verify(bytes, None).unwrap().id;
+        for source in [
+            Source::File(path),
+            Source::Store(publisher.clone(), bytes.to_vec()),
+        ] {
+            let from_file = matches!(source, Source::File(_));
+            let staged = stage(root.path(), source, &[]).unwrap();
+            let entry = &staged.pending.entry;
+            assert_eq!(entry.id, publisher.as_str());
+            assert_eq!(entry.sideloaded, from_file);
+            assert!(entry.publisher_verified);
+            assert!(entry.local_identity_seed.is_none());
+            let (native_id, _) = unsigned_id(&staged.pending.staged, root.path()).unwrap();
+            assert_eq!(native_id, publisher);
+        }
     }
 
     #[test]

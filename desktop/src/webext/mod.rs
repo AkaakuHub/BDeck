@@ -75,6 +75,8 @@ struct Entry {
     /// Authenticated CRX bytes, ZIP bytes, or the frozen original folder tree.
     #[serde(default)]
     source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    local_identity_seed: Option<String>,
     #[serde(default)]
     prepared_digest: String,
     /// Compatibility layer the package was prepared with.

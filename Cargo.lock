@@ -6290,6 +6290,7 @@ dependencies = [
  "zephium-store",
  "zephium-webext",
  "zephium-webext-macos",
+ "zip 9.2.1",
 ]
 
 [[package]]

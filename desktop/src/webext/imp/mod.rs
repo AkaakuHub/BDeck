@@ -388,7 +388,7 @@ impl WebExtensions {
                     let verified =
                         crx::verify(bytes, Some(&expected)).map_err(|e| e.to_string())?;
                     archive::extract(verified.zip, &staged, &limits).map_err(|e| e.to_string())?;
-                    platform::record_signed_key(&staged, verified.public_key)?;
+                    platform::write_manifest_key(&staged, verified.public_key)?;
                 }
                 Original::Zip(bytes) => {
                     archive::extract(bytes, &staged, &limits).map_err(|e| e.to_string())?;
@@ -396,6 +396,14 @@ impl WebExtensions {
                 Original::Folder(path) => {
                     archive::copy_dir(path, &staged, &limits).map_err(|e| e.to_string())?;
                 }
+            }
+            if let Some(seed) = &entry.local_identity_seed {
+                if !matches!(original, Original::Zip(_) | Original::Folder(_))
+                    || ExtensionId::from_public_key(seed.as_bytes()).as_str() != entry.id
+                {
+                    return Err("The local extension identity changed.".into());
+                }
+                platform::write_manifest_key(&staged, seed.as_bytes())?;
             }
             let manifest = Manifest::load(&staged).map_err(|error| error.to_string())?;
             if manifest.version() != Some(entry.version.as_str()) {

@@ -72,7 +72,7 @@ pub(super) fn prepare_package(
     }
 }
 
-pub(super) fn record_signed_key(dir: &Path, key: &[u8]) -> Result<(), String> {
+pub(super) fn write_manifest_key(dir: &Path, key: &[u8]) -> Result<(), String> {
     use base64::Engine as _;
     let path = dir.join("manifest.json");
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
