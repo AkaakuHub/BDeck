@@ -267,7 +267,9 @@ fn make_view(
             }
         })
         .with_autoplay(false)
-        .with_additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI")
+        .with_additional_browser_args(
+            "--disable-features=msWebOOUI,msPdfOOUI,AutofillAiWalletPrivatePasses,AutofillAmbientAutofill",
+        )
         .with_bounds(wry::Rect {
             position: wry::dpi::LogicalPosition::new(0, 0).into(),
             size: wry::dpi::LogicalSize::new(950, 700).into(),
