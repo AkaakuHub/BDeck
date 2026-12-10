@@ -6,7 +6,7 @@ export const DEFAULT_APPEARANCE: DeckAppearance = {
   density: "comfortable",
   avatars: "circle",
   media: "native",
-  scrollbars: "thin",
+  scrollbars: "hidden",
   hide_navigation: true,
 };
 

@@ -57,7 +57,7 @@ impl Default for DeckAppearance {
             density: Density::Comfortable,
             avatars: AvatarShape::Circle,
             media: MediaSize::Native,
-            scrollbars: ScrollbarStyle::Thin,
+            scrollbars: ScrollbarStyle::Hidden,
             hide_navigation: true,
         }
     }
