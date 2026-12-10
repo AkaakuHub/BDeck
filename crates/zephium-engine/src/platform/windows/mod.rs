@@ -275,7 +275,8 @@ fn configure_with_credential_denied(
     let settings7 = settings.cast::<ICoreWebView2Settings7>()?;
     unsafe {
         settings.SetAreHostObjectsAllowed(false)?;
-        settings.SetIsWebMessageEnabled(matches!(web_messages, ContentWebMessages::DeckCommands))?;
+        settings
+            .SetIsWebMessageEnabled(matches!(web_messages, ContentWebMessages::DeckCommands))?;
         // Password/form UI and suggestions are profile-persistent native
         // surfaces. A caller preference is insufficient: require Settings4,
         // disable both independent controls, and verify the runtime applied

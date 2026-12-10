@@ -52,7 +52,10 @@ mod tests {
         set(from_settings("socks5", "127.0.0.1:9050"));
         assert_eq!(
             browser_arguments(),
-            format!("{} --proxy-server=socks5://127.0.0.1:9050", zephium_core::webview2::BROWSER_ARGUMENTS)
+            format!(
+                "{} --proxy-server=socks5://127.0.0.1:9050",
+                zephium_core::webview2::BROWSER_ARGUMENTS
+            )
         );
         set(None);
         assert_eq!(current(), None);
