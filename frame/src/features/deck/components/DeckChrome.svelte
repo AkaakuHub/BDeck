@@ -16,6 +16,7 @@
   let activationFailed = $state<string | null>(null);
   let list = $state<HTMLDivElement>();
   const columns = $derived(deck.active()?.columns ?? []);
+  const canUseAccount = $derived(deck.readyAccounts().length > 0);
   function destination(at: DragPosition, id: string): { before: string | null } | null {
     if (!list) return null;
     const bounds = list.getBoundingClientRect();
@@ -41,10 +42,10 @@
 </script>
 
 <svelte:window onkeydown={(event) => { if (event.key === "Escape" && drag.item) { event.preventDefault(); drag.cancel(); } }} onblur={() => drag.cancel()} />
-{#if deck.readyAccounts().length || updater.available()}
+{#if columns.length || canUseAccount || updater.available()}
 <nav class="deck-rail" data-tauri-drag-region="deep" aria-label="カラム操作">
-  {#if deck.readyAccounts().length}
-  <button class="compose-button" type="button" aria-label={composerFailed ? "投稿パネルを開けませんでした" : "新しいポスト (N)"} title={composerFailed ? "投稿パネルを開けませんでした" : "新しいポスト (N)"} onclick={async () => { composerFailed = !await deck.openComposer(); }}><Icon icon={Edit02Icon} size={20} /></button>
+  {#if columns.length || canUseAccount}
+  <button class="compose-button" type="button" disabled={!canUseAccount} aria-label={composerFailed ? "投稿パネルを開けませんでした" : "新しいポスト (N)"} title={composerFailed ? "投稿パネルを開けませんでした" : "新しいポスト (N)"} onclick={async () => { composerFailed = !await deck.openComposer(); }}><Icon icon={Edit02Icon} size={20} /></button>
   <div class="rail-columns" bind:this={list} data-tauri-drag-region="false">
     {#each columns as column, index (column.id)}
       {@const account = deck.state()?.accounts.find((account) => account.id === column.account)}
@@ -61,7 +62,7 @@
     {/each}
   </div>
   <div class="column-add">
-  <IconButton icon={Add01Icon} label="カラムを追加" buttonSize={36} size={20} onclick={(event) => void columnPanel.add(event)} />
+  <IconButton icon={Add01Icon} label="カラムを追加" buttonSize={36} size={20} disabled={!canUseAccount} onclick={(event) => void columnPanel.add(event)} />
     {#if columns.length === 0 && !surface.visible()}<AccountGuide side="left" label="ここからカラムを追加" />{/if}
   </div>
   {/if}
@@ -78,7 +79,8 @@
   .column-add { position: relative; flex: none; }
   .rail-footer { flex: none; margin-block-start: auto; }
   .compose-button { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--color-compose); color: var(--color-on-compose); cursor: pointer; }
-  .compose-button:hover { background: var(--color-compose-hover); }
+  .compose-button:enabled:hover { background: var(--color-compose-hover); }
+  .compose-button:disabled { opacity: 0.45; cursor: default; }
   .compose-button:focus-visible { outline: 2px solid var(--color-compose); outline-offset: 3px; }
   .deck-rail { flex: none; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 56px; height: calc(100% - 48px); margin-block-start: 48px; box-sizing: border-box; padding-block: 12px;  color: var(--color-muted); }
   .rail-columns { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; padding-block: 6px; }
