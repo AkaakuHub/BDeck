@@ -1898,6 +1898,7 @@ impl EngineHost {
             0.0,
             matches!(partition, Partition::Ephemeral(_)),
             &expected_user_data_folder,
+            crate::platform::imp::ContentWebMessages::DeckCommands,
         ) {
             Ok(policy) => policy,
             Err(error) => {
@@ -2628,7 +2629,13 @@ impl EngineHost {
 
         if let Ok(view) = built.as_mut() {
             if failure.is_none() {
-                if let Err(error) = crate::platform::imp::configure(view, 0.0, false, &path) {
+                if let Err(error) = crate::platform::imp::configure(
+                    view,
+                    0.0,
+                    false,
+                    &path,
+                    crate::platform::imp::ContentWebMessages::Disabled,
+                ) {
                     eprintln!("engine: native bootstrap hardening failed: {error:?}");
                     failure = Some(WindowsProfileEnvironmentFailure::Construction);
                 }

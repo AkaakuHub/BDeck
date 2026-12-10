@@ -140,21 +140,28 @@ fn take_pwstr_bounded_into(
     None
 }
 
+pub(crate) enum ContentWebMessages {
+    Disabled,
+    DeckCommands,
+}
+
 /// Install policy that Wry cannot express for subframes and external URI
 /// schemes. This runs after controller construction but before the first
 /// navigation. Any missing interface or failed registration rejects the view;
 /// silently continuing would let a hostile page reach Windows shell handlers.
-pub fn configure(
+pub(crate) fn configure(
     webview: &wry::WebView,
     _radius: f64,
     expected_in_private: bool,
     expected_user_data_folder: &Path,
+    web_messages: ContentWebMessages,
 ) -> windows_core::Result<SecurityPolicy> {
     configure_with_credential_denied(
         webview,
         _radius,
         expected_in_private,
         expected_user_data_folder,
+        web_messages,
         None,
     )
 }
@@ -166,6 +173,7 @@ fn configure_with_credential_denied(
     _radius: f64,
     expected_in_private: bool,
     _expected_user_data_folder: &Path,
+    web_messages: ContentWebMessages,
     credential_denied: Option<Rc<dyn Fn()>>,
 ) -> windows_core::Result<SecurityPolicy> {
     let controller = webview.controller();
@@ -257,9 +265,7 @@ fn configure_with_credential_denied(
         ));
     }
 
-    // Raw content views never use host objects or web messages. Disable the
-    // mechanisms in the runtime too, so a future accidental handler cannot
-    // silently turn into a bridge.
+    // Only views with the origin- and command-checked Deck handler use web messages.
     crate::reputation::configure(&core)?;
     let settings = unsafe { core.Settings()? };
     // The PDF viewer has its own Save, Save As and Print surfaces. They do not
@@ -269,7 +275,7 @@ fn configure_with_credential_denied(
     let settings7 = settings.cast::<ICoreWebView2Settings7>()?;
     unsafe {
         settings.SetAreHostObjectsAllowed(false)?;
-        settings.SetIsWebMessageEnabled(false)?;
+        settings.SetIsWebMessageEnabled(matches!(web_messages, ContentWebMessages::DeckCommands))?;
         // Password/form UI and suggestions are profile-persistent native
         // surfaces. A caller preference is insufficient: require Settings4,
         // disable both independent controls, and verify the runtime applied
