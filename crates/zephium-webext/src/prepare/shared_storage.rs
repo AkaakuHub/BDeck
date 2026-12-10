@@ -1,4 +1,4 @@
-use super::{Background as ManifestBackground, Manifest, PrepareError, COMPAT_DIR};
+use super::{Background as ManifestBackground, Manifest, PrepareError};
 use serde_json::{json, Value};
 
 pub(super) struct Background {
@@ -21,6 +21,7 @@ pub(super) fn background(
     manifest: &Manifest,
     rewritten: String,
     resource: &str,
+    bridge: &str,
 ) -> Result<Background, PrepareError> {
     let requested = manifest
         .permissions()
@@ -30,7 +31,6 @@ pub(super) fn background(
     if !requested {
         return Ok(Background::plain(rewritten));
     }
-    let bridge = format!("{COMPAT_DIR}/storage-background.js");
     let mut raw: Value =
         serde_json::from_str(&rewritten).map_err(|_| PrepareError::ManifestLayout)?;
     match manifest.background() {
@@ -50,7 +50,7 @@ pub(super) fn background(
             if first.as_str() != Some(resource) {
                 return Err(PrepareError::ManifestLayout);
             }
-            *first = Value::String(bridge);
+            *first = Value::String(bridge.to_owned());
             Ok(Background {
                 manifest: serde_json::to_string_pretty(&raw)
                     .map_err(|_| PrepareError::ManifestLayout)?,

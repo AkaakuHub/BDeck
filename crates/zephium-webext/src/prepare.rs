@@ -148,12 +148,18 @@ pub fn prepare(dir: &Path, compat: &CompatLayer) -> Result<PrepareReport, Prepar
     {
         return Err(PrepareError::InvalidFileName(name.clone()));
     }
-    let compat_dir = dir.join(COMPAT_DIR);
+    let directory = if compat.shared_storage == Some(SharedStorage::ExtensionPage) {
+        "zephium-compat"
+    } else {
+        COMPAT_DIR
+    };
+    let compat_dir = dir.join(directory);
     if compat_dir.exists() {
         return Err(PrepareError::AlreadyPrepared);
     }
     let manifest = Manifest::load(dir)?;
-    let resource = format!("{COMPAT_DIR}/{name}");
+    let resource = format!("{directory}/{name}");
+    let bridge = format!("{directory}/storage-background.js");
     let url = format!("/{resource}");
 
     let manifest_path = dir.join("manifest.json");
@@ -167,7 +173,7 @@ pub fn prepare(dir: &Path, compat: &CompatLayer) -> Result<PrepareReport, Prepar
         .collect();
     let rewritten = edit_manifest(&original, manifest.raw(), &resource, &added_permissions)?;
     let storage_background = if compat.shared_storage.is_some() {
-        shared_storage::background(&manifest, rewritten, &resource)?
+        shared_storage::background(&manifest, rewritten, &resource, &bridge)?
     } else {
         shared_storage::Background::plain(rewritten)
     };
@@ -241,8 +247,7 @@ pub fn prepare(dir: &Path, compat: &CompatLayer) -> Result<PrepareReport, Prepar
         }
         match String::from_utf8(fs::read(dir.join(file))?) {
             Ok(html) => {
-                let background_tag =
-                    format!("<script src=\"/{COMPAT_DIR}/storage-background.js\"></script>");
+                let background_tag = format!("<script src=\"/{bridge}\"></script>");
                 let tag = if storage_background.page.as_deref() == Some(file.as_str()) {
                     &background_tag
                 } else {

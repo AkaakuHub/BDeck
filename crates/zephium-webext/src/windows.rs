@@ -50,7 +50,7 @@ pub fn is_prepared(dir: &Path, revision: &str) -> bool {
 
 pub fn access_revision(sites: Option<&[String]>) -> String {
     let mut hash = Sha256::new();
-    hash.update(b"zephium-windows-manifest-v1");
+    hash.update(b"zephium-windows-manifest-v2");
     hash.update(OBSERVER);
     hash.update(WORKER_COMPAT);
     hash.update(HOST_SCRIPT);
@@ -260,6 +260,8 @@ mod tests {
             serde_json::from_slice(&fs::read(dir.join("manifest.json")).unwrap()).unwrap();
         assert_eq!(raw["key"], "public-key");
         assert_eq!(raw["host_permissions"], json!(["*://*.example.com/*"]));
+        assert!(!dir.join(crate::prepare::COMPAT_DIR).exists());
+        assert!(dir.join("zephium-compat/compat.js").is_file());
         assert!(fs::read_to_string(dir.join("worker.js"))
             .unwrap()
             .contains("compat.js"));
