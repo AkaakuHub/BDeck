@@ -240,7 +240,7 @@ mod tests {
         let original_deck = serde_json::to_string(&deck()).unwrap();
         hub.set_app_setting("deck.state", &original_deck).unwrap();
         let mut preferences = zephium_core::deck::portable::Preferences::read(|_| None);
-        preferences.appearance.font_size = 18;
+        preferences.appearance.font_size = 17;
         preferences.hide_advertisements = true;
         preferences.theme = "dark".into();
         preferences.automatic_updates = false;

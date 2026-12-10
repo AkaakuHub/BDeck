@@ -18,7 +18,7 @@ fn importing_waits_for_durable_profiles_before_adopting_the_layout() {
     });
     incoming.decks[0].columns[0].width = 440;
     let mut preferences = zephium_core::deck::portable::Preferences::read(|_| None);
-    preferences.appearance.font_size = 18;
+    preferences.appearance.font_size = 17;
     preferences.hide_advertisements = true;
     let archive = SettingsArchive::export(&incoming, preferences.clone()).unwrap();
     assert!(fixture
