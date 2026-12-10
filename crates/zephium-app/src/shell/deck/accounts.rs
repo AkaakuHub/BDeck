@@ -90,6 +90,12 @@ impl Shell {
                 .filter(|item| self.composer.profile_for_item(*item) == Some(profile))
                 .collect::<Vec<_>>();
             let _ = self.operation_close_account();
+            for (item, owner, url) in self.deck.active_columns() {
+                if owner == profile && self.items.tab(item).is_some_and(TabState::has_view) {
+                    self.accounts.authenticated_items.remove(&item);
+                    let _ = self.operation_navigate(item, url);
+                }
+            }
             for item in cached {
                 self.accounts.authenticated_items.remove(&item);
                 let _ = self.engine.reload(item);
