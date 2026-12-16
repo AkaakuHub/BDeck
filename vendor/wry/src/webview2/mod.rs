@@ -2829,6 +2829,32 @@ impl InnerWebView {
     ))
   }
 
+  unsafe fn sync_parent_bounds(hwnd: HWND, controller: &ICoreWebView2Controller) {
+    let Ok(PhysicalSize { width, height }) = Self::parent_bounds(hwnd) else {
+      return;
+    };
+
+    let _ = controller.SetBounds(RECT {
+      left: 0,
+      top: 0,
+      right: width,
+      bottom: height,
+    });
+
+    let mut hwnd = HWND::default();
+    if controller.ParentWindow(&mut hwnd).is_ok() {
+      let _ = SetWindowPos(
+        hwnd,
+        None,
+        0,
+        0,
+        width,
+        height,
+        SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER,
+      );
+    }
+  }
+
   unsafe extern "system" fn parent_subclass_proc(
     hwnd: HWND,
     msg: u32,
@@ -2847,33 +2873,8 @@ impl InnerWebView {
     });
     match msg {
       WM_SIZE if wparam.0 != SIZE_MINIMIZED as usize => {
-        let Some(state) = state.as_ref() else {
-          return DefSubclassProc(hwnd, msg, wparam, lparam);
-        };
-        let controller = &state.controller;
-
-        let Ok(PhysicalSize { width, height }) = Self::parent_bounds(hwnd) else {
-          return DefSubclassProc(hwnd, msg, wparam, lparam);
-        };
-
-        let _ = controller.SetBounds(RECT {
-          left: 0,
-          top: 0,
-          right: width,
-          bottom: height,
-        });
-
-        let mut hwnd = HWND::default();
-        if controller.ParentWindow(&mut hwnd).is_ok() {
-          let _ = SetWindowPos(
-            hwnd,
-            None,
-            0,
-            0,
-            width,
-            height,
-            SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER,
-          );
+        if let Some(state) = state.as_ref() {
+          Self::sync_parent_bounds(hwnd, &state.controller);
         }
       }
 
@@ -2883,6 +2884,16 @@ impl InnerWebView {
             .controller
             .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
         }
+      }
+
+      WM_DPICHANGED => {
+        // Tao applies the suggested bounds while processing this message.
+        let result = DefSubclassProc(hwnd, msg, wparam, lparam);
+        if let Some(state) = state.as_ref().filter(|state| !state.detached.get()) {
+          Self::sync_parent_bounds(hwnd, &state.controller);
+          let _ = state.controller.NotifyParentWindowPositionChanged();
+        }
+        return result;
       }
 
       msg if msg == WM_MOVE || msg == WM_MOVING => {
