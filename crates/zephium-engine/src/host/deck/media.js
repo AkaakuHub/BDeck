@@ -130,10 +130,20 @@
     active = { element, image, imageUrl };
     mediaActions.show(false);
   };
+  const onMouseBack = (event) => {
+    if (!event.isTrusted || event.button !== 3 || !active) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.type !== "mouseup") return;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    close();
+  };
   const open = (source, video, image) => {
     stopPendingVideo();
     pointerEvents = new AbortController();
     const options = { capture: true, signal: pointerEvents.signal };
+    window.addEventListener("mousedown", onMouseBack, options);
+    window.addEventListener("mouseup", onMouseBack, options);
     window.addEventListener("pointerover", showControls, options);
     window.addEventListener("pointermove", showControls, options);
     window.addEventListener("pointerout", hideControlsOnExit, options);
