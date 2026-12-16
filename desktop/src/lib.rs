@@ -2284,18 +2284,17 @@ pub fn run() {
                             .unwrap_or_else(|| inner_logical(&resize_window));
                         resize_shell.dispatch(Command::SetWindowSize(size));
                     }
-                    tauri::WindowEvent::ScaleFactorChanged { .. }
+                    tauri::WindowEvent::ScaleFactorChanged { scale_factor, new_inner_size, .. }
                         if !window_shutdown.terminal_started() =>
                     {
                         let minimized = resize_window.is_minimized().unwrap_or(false);
                         resize_shell.dispatch(Command::SetWindowVisible(!minimized));
                         if !minimized {
-                            // Re-read logical content size at the new scale.
-                            // The layout refresh also rebuilds Windows
-                            // physical bounds/corner radii and parent-position
-                            // notifications using the new per-monitor DPI.
-                            let size = platform::imp::content_size(&resize_window)
-                                .unwrap_or_else(|| inner_logical(&resize_window));
+                            // Tao applies the new client bounds after this event.
+                            let size = platform::imp::content_size(&resize_window).unwrap_or_else(|| {
+                                let size = new_inner_size.to_logical::<f64>(*scale_factor);
+                                Size::new(size.width, size.height)
+                            });
                             resize_shell.dispatch(Command::SetWindowSize(size));
                         }
                     }

@@ -40,18 +40,13 @@ pub(crate) fn install(
     });
     let app = main.app_handle().clone();
     main.on_window_event(move |event| {
-        if !matches!(
-            event,
-            tauri::WindowEvent::Moved(_)
-                | tauri::WindowEvent::Resized(_)
-                | tauri::WindowEvent::ScaleFactorChanged { .. }
-                | tauri::WindowEvent::Focused(true)
-        ) {
-            return;
-        }
-        #[cfg(target_os = "macos")]
-        if matches!(event, tauri::WindowEvent::Moved(_)) {
-            return;
+        match event {
+            #[cfg(not(target_os = "macos"))]
+            tauri::WindowEvent::Moved(_) => {}
+            #[cfg(not(target_os = "windows"))]
+            tauri::WindowEvent::ScaleFactorChanged { .. } => {}
+            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(true) => {}
+            _ => return,
         }
         let Some(panel) = app.get_webview_window(LABEL) else {
             return;
@@ -187,29 +182,33 @@ pub(super) fn resize(app: &tauri::AppHandle, revision: u32, height: f64) -> Resu
         .ok_or("unavailable")?;
     let place = || -> Result<(), tauri::Error> {
         let scale = main.scale_factor()?;
-        let origin = main.inner_position()?.to_logical::<f64>(scale);
-        let size = crate::inner_logical(&main);
+        let origin = main.inner_position()?;
         let placement = {
             let mut placement = panel
                 .placement
                 .lock()
                 .map_err(|_| tauri::Error::WindowNotFound)?;
             *placement.get_or_insert_with(|| {
-                super::placement::Placement::new((x, y), (size.width, size.height), width, height)
+                super::placement::Placement::new(
+                    (x, y),
+                    (viewport.width, viewport.height),
+                    width,
+                    height,
+                )
             })
         };
-        let placement = placement.constrained((size.width, size.height), width);
+        let placement = placement.constrained((viewport.width, viewport.height), width);
         let height = placement.height(height);
-        let left = placement.left;
-        let top = placement.top;
-        let current_size = window.inner_size()?.to_logical::<f64>(scale);
-        if (current_size.width - width).abs() > 0.5 || (current_size.height - height).abs() > 0.5 {
-            window.set_size(tauri::LogicalSize::new(width, height))?;
-        }
-        let current = window.outer_position()?.to_logical::<f64>(scale);
-        let position = tauri::LogicalPosition::new(origin.x + left, origin.y + top);
-        if (current.x - position.x).abs() > 0.5 || (current.y - position.y).abs() > 0.5 {
+        let offset =
+            tauri::LogicalPosition::new(placement.left, placement.top).to_physical::<i32>(scale);
+        let position = tauri::PhysicalPosition::new(origin.x + offset.x, origin.y + offset.y);
+        if window.outer_position()? != position {
             window.set_position(position)?;
+        }
+        let size =
+            tauri::LogicalSize::new(width, height).to_physical::<u32>(window.scale_factor()?);
+        if window.inner_size()? != size {
+            window.set_size(size)?;
         }
         Ok(())
     };
