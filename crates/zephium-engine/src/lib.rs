@@ -25,7 +25,8 @@ mod pane_geometry;
 mod platform;
 #[cfg(target_os = "windows")]
 pub use platform::windows::{
-    bridge_caption_keys, forget_window_caption_offset, set_window_caption_offset,
+    bridge_caption_keys, forget_window_caption_offset, panel_screen_point,
+    set_window_caption_offset,
 };
 
 pub use haptics::{haptic, Haptic};

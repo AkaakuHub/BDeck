@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::sync::OnceLock;
 
+use super::{panel_screen_point, scale_of};
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
 use windows::core::{BOOL, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
@@ -23,7 +24,6 @@ use windows::Win32::Graphics::Gdi::{
     DIB_RGB_COLORS, HDC, RGN_AND,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetAncestor, GetClientRect, GetWindowLongPtrW,
@@ -940,12 +940,13 @@ impl Stage {
                 s.indicator_size = (0, 0);
             }
             Some(zone) => {
-                let scale = scale_of(s.parent);
-                let mut top_left = POINT {
-                    x: ((if resize { zone.x } else { s.origin.0 + zone.x }) * scale).round() as i32,
-                    y: ((if resize { zone.y } else { s.origin.1 + zone.y }) * scale).round() as i32,
+                let Some((top_left, scale)) = panel_screen_point(
+                    s.parent,
+                    if resize { zone.x } else { s.origin.0 + zone.x },
+                    if resize { zone.y } else { s.origin.1 + zone.y },
+                ) else {
+                    return;
                 };
-                let _ = unsafe { ClientToScreen(s.parent, &mut top_left) };
                 let w = ((zone.width * scale).round() as i32).max(1);
                 let h = ((zone.height * scale).round() as i32).max(1);
                 let hwnd = match s.indicator {
@@ -986,10 +987,6 @@ impl Stage {
             }
         }
     }
-}
-
-fn scale_of(hwnd: HWND) -> f64 {
-    (unsafe { GetDpiForWindow(hwnd) } as f64 / 96.0).max(0.5)
 }
 
 fn wide(s: &str) -> Vec<u16> {

@@ -3,6 +3,9 @@
 //! all mirror the macOS ContentStage.
 
 mod certificates;
+mod coordinates;
+pub use coordinates::panel_screen_point;
+pub(crate) use coordinates::scale_of;
 pub(crate) mod extensions;
 mod find;
 mod http_auth;

@@ -1,4 +1,5 @@
 //! Owned, non-resizable extension popover. Coordinates at this boundary are physical.
+use crate::platform::windows::{panel_screen_point, scale_of};
 use raw_window_handle::{
     HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
 };
@@ -10,11 +11,10 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
 };
 use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, GetMonitorInfoW, GetStockObject, MonitorFromPoint, BLACK_BRUSH, HBRUSH,
-    MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    GetMonitorInfoW, GetStockObject, MonitorFromPoint, BLACK_BRUSH, HBRUSH, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use zephium_core::geometry::Rect;
@@ -35,14 +35,8 @@ impl PopupWindow {
                 ..Default::default()
             };
             RegisterClassW(&class);
-            let scale = f64::from(GetDpiForWindow(parent).max(96)) / 96.0;
-            let mut top = POINT {
-                x: (anchor.x * scale).round() as i32,
-                y: (anchor.y * scale).round() as i32,
-            };
-            if !ClientToScreen(parent, &mut top).as_bool() {
-                return Err("Cannot anchor the extension popup.".into());
-            }
+            let (top, scale) = panel_screen_point(parent, anchor.x, anchor.y)
+                .ok_or("Cannot anchor the extension popup.")?;
             let anchor = RECT {
                 left: top.x,
                 top: top.y,
@@ -58,8 +52,8 @@ impl PopupWindow {
                 WS_POPUP | WS_THICKFRAME,
                 top.x,
                 top.y,
-                402,
-                27,
+                (anchor.right - anchor.left).max(3),
+                (anchor.bottom - anchor.top).max(3),
                 Some(parent),
                 None,
                 Some(module.into()),
@@ -106,7 +100,7 @@ impl PopupWindow {
         }
         // SAFETY: both handles remain owned on the creating thread.
         unsafe {
-            let scale = f64::from(GetDpiForWindow(self.0).max(96)) / 96.0;
+            let scale = scale_of(self.0);
             let width = (width.clamp(25.0, 800.0) * scale).ceil() as i32;
             let height = (height.clamp(25.0, 600.0) * scale).ceil() as i32;
             let mut monitor = MONITORINFO {

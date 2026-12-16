@@ -181,8 +181,6 @@ pub(super) fn resize(app: &tauri::AppHandle, revision: u32, height: f64) -> Resu
         .map_err(|_| "unavailable")?
         .ok_or("unavailable")?;
     let place = || -> Result<(), tauri::Error> {
-        let scale = main.scale_factor()?;
-        let origin = main.inner_position()?;
         let placement = {
             let mut placement = panel
                 .placement
@@ -199,9 +197,23 @@ pub(super) fn resize(app: &tauri::AppHandle, revision: u32, height: f64) -> Resu
         };
         let placement = placement.constrained((viewport.width, viewport.height), width);
         let height = placement.height(height);
-        let offset =
-            tauri::LogicalPosition::new(placement.left, placement.top).to_physical::<i32>(scale);
-        let position = tauri::PhysicalPosition::new(origin.x + offset.x, origin.y + offset.y);
+        #[cfg(target_os = "windows")]
+        let position = {
+            let (point, _) = zephium_engine::panel_screen_point(
+                windows::Win32::Foundation::HWND(main.hwnd()?.0),
+                placement.left,
+                placement.top,
+            )
+            .ok_or(tauri::Error::WindowNotFound)?;
+            tauri::PhysicalPosition::new(point.x, point.y)
+        };
+        #[cfg(not(target_os = "windows"))]
+        let position = {
+            let origin = main.inner_position()?;
+            let offset = tauri::LogicalPosition::new(placement.left, placement.top)
+                .to_physical::<i32>(main.scale_factor()?);
+            tauri::PhysicalPosition::new(origin.x + offset.x, origin.y + offset.y)
+        };
         if window.outer_position()? != position {
             window.set_position(position)?;
         }
